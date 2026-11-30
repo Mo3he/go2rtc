@@ -82,6 +82,8 @@ func TestVideoCodecParams(t *testing.T) {
 	dst, err := Marshal(v)
 	require.Nil(t, err)
 
+	// hksv: Marshal writes the 0x00 separator real controllers send (see
+	// the separator constant), so the capture round-trips unchanged.
 	require.Equal(t, src, dst)
 }
 
