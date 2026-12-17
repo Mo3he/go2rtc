@@ -1,0 +1,92 @@
+name: Sync upstream release
+
+# Keeps the hksv branch on the newest AlexxIT/go2rtc release. Once a day it
+# merges the latest upstream release tag into hksv. If the merge is clean and
+# the code builds and passes its tests, it pushes hksv and starts "Release ARM
+# binaries", so hksv-latest reports the same go2rtc version as upstream. A
+# push made with the workflow token does not start other workflows, so this
+# job starts the release itself. On a merge conflict or a failed build or
+# test it pushes nothing and fails, with the log in the run summary;
+# GitHub emails the owner about a failed scheduled run.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hksv
+          fetch-depth: 0
+
+      - name: Find the latest upstream release
+        id: latest
+        run: |
+          tag=$(gh release view -R AlexxIT/go2rtc --json tagName -q .tagName)
+          git remote add upstream https://github.com/AlexxIT/go2rtc.git
+          git fetch --quiet --no-tags upstream "refs/tags/$tag:refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "hksv already contains $tag"
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge
+        if: steps.latest.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-ff -m "Merge upstream $TAG into hksv" "$TAG" > merge.log 2>&1; then
+            git diff --name-only --diff-filter=U >> merge.log
+            git merge --abort
+            exit 1
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.latest.outputs.needed == 'true'
+        with:
+          go-version-file: go.mod
+
+      - name: Build and test
+        if: steps.latest.outputs.needed == 'true'
+        run: |
+          { go build ./... && go test ./...; } > test.log 2>&1
+
+      - name: Push and release
+        if: steps.latest.outputs.needed == 'true'
+        run: |
+          git push origin HEAD:hksv
+          gh workflow run release-arm.yml --ref hksv
+
+      - name: Report the failure
+        if: failure() && steps.latest.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          {
+            echo "## Upstream $TAG does not merge cleanly into hksv"
+            echo
+            echo 'Nothing was pushed, so hksv-latest still ships the old go2rtc version.'
+            echo "Merge $TAG into hksv by hand, fix the conflicts or failures, and push."
+            echo
+            echo '```'
+            tail -n 60 merge.log test.log 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
