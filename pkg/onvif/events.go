@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 )
 
 // WS-Addressing action URIs for the subscription manager operations. Some
@@ -22,6 +22,13 @@ const (
 	actionRenew        = "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest"
 	actionUnsubscribe  = "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/UnsubscribeRequest"
 )
+
+var log = zerolog.Nop()
+
+// SetLogger sets the logger of the package. Call it before using a client.
+func SetLogger(logger zerolog.Logger) {
+	log = logger
+}
 
 // EventSubscription holds state for an ONVIF PullPoint event subscription.
 type EventSubscription struct {

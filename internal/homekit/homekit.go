@@ -22,6 +22,7 @@ import (
 	"github.com/AlexxIT/go2rtc/pkg/homekit"
 	"github.com/AlexxIT/go2rtc/pkg/keyframe"
 	"github.com/AlexxIT/go2rtc/pkg/mdns"
+	"github.com/AlexxIT/go2rtc/pkg/onvif"
 	"github.com/rs/zerolog"
 )
 
@@ -70,6 +71,8 @@ func Init() {
 	app.LoadConfig(&cfg)
 
 	log = app.GetLogger("homekit")
+	// set before the motion watchers start
+	onvif.SetLogger(app.GetLogger("onvif"))
 
 	streams.HandleFunc("homekit", streamHandler)
 
